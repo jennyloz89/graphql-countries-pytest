@@ -8,10 +8,21 @@ on:
   schedule:
     - cron: '0 8 * * 1-5'
 
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
 jobs:
   graphql-tests:
     name: Run GraphQL Tests
     runs-on: ubuntu-latest
+    outputs:
+      pages_ready: ${{ steps.upload-pages.outcome == 'success' }}
 
     steps:
       - name: Checkout repository
@@ -28,10 +39,70 @@ jobs:
       - name: Run GraphQL tests
         run: pytest tests/test_countries.py -v
 
-      - name: Upload HTML report
+      - name: Upload HTML report (artifact)
         uses: actions/upload-artifact@v4
         if: always()
         with:
           name: graphql-report-${{ github.run_number }}
           path: reports/report.html
           retention-days: 30
+
+      - name: Prepare site for GitHub Pages
+        id: site
+        if: |
+          always() &&
+          !cancelled() &&
+          github.event_name != 'pull_request' &&
+          (github.ref == 'refs/heads/main' || github.event_name == 'schedule') &&
+          hashFiles('reports/report.html') != ''
+        run: |
+          mkdir -p _site
+          cp reports/report.html _site/index.html
+
+      - name: Upload Pages artifact
+        id: upload-pages
+        if: |
+          always() &&
+          !cancelled() &&
+          steps.site.outcome == 'success' &&
+          github.event_name != 'pull_request' &&
+          (github.ref == 'refs/heads/main' || github.event_name == 'schedule')
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+
+      - name: Resumen del job (artifacts y Pages)
+        if: always()
+        run: |
+          {
+            echo '## Reporte HTML de pytest'
+            echo ''
+            echo '**Artifact:** descarga el ZIP **graphql-report-${{ github.run_number }}** (contiene `report.html`).'
+            echo ''
+            echo "[Abrir esta ejecución → Artifacts](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})"
+            echo ''
+            echo 'En **push** a `main` o **schedule**, el reporte también se despliega a **GitHub Pages**; el enlace directo aparece en el job **Deploy report to GitHub Pages** al terminar.'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  deploy-pages:
+    name: Deploy report to GitHub Pages
+    runs-on: ubuntu-latest
+    needs: graphql-tests
+    if: needs.graphql-tests.outputs.pages_ready == 'true'
+
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+      - name: Enlace al reporte publicado
+        run: |
+          {
+            echo '## Reporte en GitHub Pages'
+            echo ''
+            echo "[Abrir reporte de pytest en el navegador](${{ steps.deployment.outputs.page_url }})"
+          } >> "$GITHUB_STEP_SUMMARY"
