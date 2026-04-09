@@ -1,0 +1,37 @@
+name: GraphQL Countries API Suite
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: '0 8 * * 1-5'
+
+jobs:
+  graphql-tests:
+    name: Run GraphQL Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: pip install pytest requests pytest-html python-dotenv
+
+      - name: Run GraphQL tests
+        run: pytest tests/test_countries.py -v
+
+      - name: Upload HTML report
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: graphql-report-${{ github.run_number }}
+          path: reports/report.html
+          retention-days: 30

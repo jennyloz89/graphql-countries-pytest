@@ -1,0 +1,8 @@
+{
+    "get_all_countries": "{ countries { code name capital currency continent { name } } }",
+    "get_country_by_code": "query($code: ID!) { country(code: $code) { code name capital currency emoji languages { name } } }",
+    "get_continents": "{ continents { code name countries { name } } }",
+    "get_languages": "{ languages { code name native rtl } }",
+    "invalid_query": "{ invalidField { nonExistent } }",
+    "empty_query": ""
+}
